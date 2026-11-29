@@ -1,13 +1,32 @@
 // rubiks-cube-solver entry: multi-variant two-phase search.
 //
-// Strategy (deterministic, node budgets only; no clocks, no randomness):
-//   1. Fallback: house-baseline search (first solution, maxLength 22) so every
-//      cube always has a valid solution.
-//   2. Improvement: run the same two-phase search with first:false and a node
-//      budget, capped at (best length - 1), over several variants of the cube:
-//      whole-cube reorientations (which face plays the role of U changes the
-//      two-phase axis) and the inverse cube. Keep the shortest solution.
-// All variant transforms are verified in selfcheck.mjs.
+// The whole driver is deterministic: every search is bounded by a fixed node
+// budget, never by wall-clock time or randomness, so the same scramble always
+// produces the same answer. It proceeds in two stages.
+//
+//   1. Guaranteed fallback. First we run the two-phase solver in twophase.mjs
+//      (a port of cubejs's Kociemba search) on the cube exactly as given,
+//      asking for the first solution it can find within 22 moves. That depth
+//      suffices for every reachable cube state, so this pass alone always
+//      yields a valid solution of at most 22 moves; it is the safety net that
+//      runs before anything more ambitious.
+//
+//   2. Improvement. With the fallback in hand we re-run the same solver in
+//      its keep-searching mode (first:false), which keeps looking for shorter
+//      solutions until its node budget runs out. Each attempt is capped at
+//      one move shorter than the best solution so far, so only a genuine
+//      improvement can be returned. Because the two-phase algorithm is not
+//      symmetric in the cube's faces, we repeat the search on equivalent
+//      presentations of the same scramble: whole-cube reorientations (a
+//      different original face takes the role of U, changing the axis the
+//      solver works around) and the inverse cube, whose solutions translate
+//      back by reversing and inverting the move list. Each variant gets its
+//      own deterministic node budget from VARIANT_NODE_BUDGETS, and the loop
+//      stops early once a solution at or below TARGET_LENGTH has been found.
+//
+//   3. Selection. Every solution a variant finds is mapped back into the
+//      original frame and compared purely by length: the shortest solution
+//      found across the fallback and all variants wins and is written out.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Cube, moveName } from './cube.mjs';
