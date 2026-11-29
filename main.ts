@@ -1,32 +1,28 @@
 // rubiks-cube-solver entry: multi-variant two-phase search.
 //
-// The whole driver is deterministic: every search is bounded by a fixed node
-// budget, never by wall-clock time or randomness, so the same scramble always
-// produces the same answer. It proceeds in two stages.
+// Runtime contract: Node 22. For each <id>/cube.txt under MAKEFUN_INPUT_DIR
+// (default /input), we write <id>/solution.txt under MAKEFUN_OUTPUT_DIR
+// (default /output). The program is fully deterministic: every search is
+// bounded by a fixed node budget only, with no clocks and no randomness, so
+// repeated runs on the same input produce byte-identical output.
 //
-//   1. Guaranteed fallback. First we run the two-phase solver in twophase.mjs
-//      (a port of cubejs's Kociemba search) on the cube exactly as given,
-//      asking for the first solution it can find within 22 moves. That depth
-//      suffices for every reachable cube state, so this pass alone always
-//      yields a valid solution of at most 22 moves; it is the safety net that
-//      runs before anything more ambitious.
+//   1. Fallback. Run the two-phase solver in twophase.mjs (a port of
+//      cubejs's Kociemba search) on the cube as given, taking the first
+//      solution within 22 moves; that depth covers every reachable state,
+//      so this pass alone always yields a valid solution.
 //
-//   2. Improvement. With the fallback in hand we re-run the same solver in
-//      its keep-searching mode (first:false), which keeps looking for shorter
-//      solutions until its node budget runs out. Each attempt is capped at
-//      one move shorter than the best solution so far, so only a genuine
-//      improvement can be returned. Because the two-phase algorithm is not
-//      symmetric in the cube's faces, we repeat the search on equivalent
-//      presentations of the same scramble: whole-cube reorientations (a
-//      different original face takes the role of U, changing the axis the
-//      solver works around) and the inverse cube, whose solutions translate
-//      back by reversing and inverting the move list. Each variant gets its
-//      own deterministic node budget from VARIANT_NODE_BUDGETS, and the loop
-//      stops early once a solution at or below TARGET_LENGTH has been found.
+//   2. Improvement. Re-run the solver in keep-searching mode (first:false),
+//      each round capped at one move shorter than the incumbent so only a
+//      genuine improvement can return. The algorithm is not face-symmetric,
+//      so we repeat on equivalent presentations of the scramble: whole-cube
+//      reorientations (a different original face takes the U role) and the
+//      inverse cube, whose solutions translate back by reversing and
+//      inverting the move list. Each variant draws a fixed node budget from
+//      VARIANT_NODE_BUDGETS; the loop stops early at TARGET_LENGTH or better.
 //
-//   3. Selection. Every solution a variant finds is mapped back into the
-//      original frame and compared purely by length: the shortest solution
-//      found across the fallback and all variants wins and is written out.
+//   3. Selection. Solutions are mapped back to the original frame and
+//      compared by length only; the shortest across fallback and variants
+//      wins.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Cube, moveName } from './cube.mjs';
